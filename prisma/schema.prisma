@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  url      = env("DATABASE_URL")
+  provider = "postgresql"
+}
+
+// ---------- Better Auth tables (user, org, members) ----------
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  members       Member[]
+  invitations   Invitation[]
+
+  @@map("user")
+}
+
+model Session {
+  id                   String   @id
+  expiresAt            DateTime
+  token                String   @unique
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  ipAddress            String?
+  userAgent            String?
+  userId               String
+  activeOrganizationId String?
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@map("account")
+}
+
+model Verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime? @default(now())
+  updatedAt  DateTime? @updatedAt
+
+  @@map("verification")
+}
+
+model Organization {
+  id          String       @id
+  name        String
+  slug        String?      @unique
+  logo        String?
+  createdAt   DateTime
+  metadata    String?
+  members     Member[]
+  invitations Invitation[]
+
+  @@map("organization")
+}
+
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@map("member")
+}
+
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@map("invitation")
+}
+
+// ---------- School domain (every row carries organizationId = the school) ----------
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+model Term {
+  id             String  @id @default(cuid())
+  organizationId String
+  session        String // e.g. 2026/2027
+  name           String // e.g. First Term
+  isCurrent      Boolean @default(false)
+  resultsPublished Boolean @default(false)
+  scores         Score[]
+  payments       Payment[]
+  classFees      ClassFee[]
+
+  @@index([organizationId])
+}
+
+model SchoolClass {
+  id             String     @id @default(cuid())
+  organizationId String
+  name           String
+  students       Student[]
+  fees           ClassFee[]
+
+  @@unique([organizationId, name])
+}
+
+model Student {
+  id             String       @id @default(cuid())
+  organizationId String
+  admissionNo    String
+  firstName      String
+  lastName       String
+  classId        String
+  schoolClass    SchoolClass  @relation(fields: [classId], references: [id])
+  guardianName   String?
+  guardianPhone  String?
+  guardianEmail  String?
+  studentCodeHash String? @unique
+  parentCodeHash  String? @unique
+  createdAt      DateTime     @default(now())
+  portalSessions PortalSession[]
+  attendance     Attendance[]
+  scores         Score[]
+  payments       Payment[]
+
+  @@unique([organizationId, admissionNo])
+  @@index([organizationId, classId])
+}
+
+model Subject {
+  id             String  @id @default(cuid())
+  organizationId String
+  name           String
+  scores         Score[]
+
+  @@unique([organizationId, name])
+}
+
+model Attendance {
+  id             String           @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date           DateTime         @db.Date
+  status         AttendanceStatus
+
+  @@unique([studentId, date])
+  @@index([organizationId, date])
+}
+
+model Score {
+  id             String  @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId      String
+  subject        Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  termId         String
+  term           Term    @relation(fields: [termId], references: [id])
+  ca             Int     @default(0) // out of 40
+  exam           Int     @default(0) // out of 60
+
+  @@unique([studentId, subjectId, termId])
+  @@index([organizationId, termId])
+}
+
+model ClassFee {
+  id             String      @id @default(cuid())
+  organizationId String
+  classId        String
+  schoolClass    SchoolClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  termId         String
+  term           Term        @relation(fields: [termId], references: [id])
+  amount         Int // naira
+
+  @@unique([classId, termId])
+}
+
+model Payment {
+  id             String   @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  termId         String
+  term           Term     @relation(fields: [termId], references: [id])
+  amount         Int // naira
+  method         String   @default("cash")
+  paidAt         DateTime @default(now())
+
+  @@index([organizationId, termId])
+}
+
+// ---------- Student and parent portal ----------
+enum PortalRole {
+  STUDENT
+  PARENT
+}
+
+model PortalSession {
+  id        String     @id @default(cuid())
+  tokenHash String     @unique
+  studentId String
+  student   Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  role      PortalRole
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+
+  @@index([studentId])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}

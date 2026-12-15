@@ -1,0 +1,4 @@
+@import "tailwindcss";
+
+body { font-family: ui-sans-serif, system-ui, sans-serif; background: #f7f6f2; color: #1c1917; }
+@media print { nav, .no-print { display: none !important; } body { background: white; } }
