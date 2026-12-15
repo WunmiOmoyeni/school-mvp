@@ -116,58 +116,77 @@ enum AttendanceStatus {
   LATE
 }
 
-model Term {
+model SchoolProfile {
   id             String  @id @default(cuid())
-  organizationId String
-  session        String // e.g. 2026/2027
-  name           String // e.g. First Term
-  isCurrent      Boolean @default(false)
-  resultsPublished Boolean @default(false)
-  scores         Score[]
-  payments       Payment[]
-  classFees      ClassFee[]
+  organizationId String  @unique
+  address        String?
+  phone          String?
+  email          String?
+  motto          String?
+  principalName  String?
+}
+
+model Term {
+  id               String     @id @default(cuid())
+  organizationId   String
+  session          String // e.g. 2026/2027
+  name             String // e.g. First Term
+  isCurrent        Boolean    @default(false)
+  resultsPublished Boolean    @default(false)
+  createdAt        DateTime   @default(now())
+  scores           Score[]
+  payments         Payment[]
+  classFees        ClassFee[]
+  remarks          ReportRemark[]
 
   @@index([organizationId])
 }
 
 model SchoolClass {
-  id             String     @id @default(cuid())
+  id             String          @id @default(cuid())
   organizationId String
   name           String
+  teacherId      String? // Better Auth user id of the class teacher
   students       Student[]
   fees           ClassFee[]
+  slots          TimetableSlot[]
 
   @@unique([organizationId, name])
 }
 
 model Student {
-  id             String       @id @default(cuid())
-  organizationId String
-  admissionNo    String
-  firstName      String
-  lastName       String
-  classId        String
-  schoolClass    SchoolClass  @relation(fields: [classId], references: [id])
-  guardianName   String?
-  guardianPhone  String?
-  guardianEmail  String?
-  studentCodeHash String? @unique
-  parentCodeHash  String? @unique
-  createdAt      DateTime     @default(now())
-  portalSessions PortalSession[]
-  attendance     Attendance[]
-  scores         Score[]
-  payments       Payment[]
+  id              String         @id @default(cuid())
+  organizationId  String
+  admissionNo     String
+  firstName       String
+  lastName        String
+  gender          String?
+  dateOfBirth     DateTime?      @db.Date
+  status          String         @default("ACTIVE") // ACTIVE | WITHDRAWN | GRADUATED
+  classId         String
+  schoolClass     SchoolClass    @relation(fields: [classId], references: [id])
+  guardianName    String?
+  guardianPhone   String?
+  guardianEmail   String?
+  studentCodeHash String?        @unique
+  parentCodeHash  String?        @unique
+  createdAt       DateTime       @default(now())
+  portalSessions  PortalSession[]
+  attendance      Attendance[]
+  scores          Score[]
+  payments        Payment[]
+  remarks         ReportRemark[]
 
   @@unique([organizationId, admissionNo])
   @@index([organizationId, classId])
 }
 
 model Subject {
-  id             String  @id @default(cuid())
+  id             String          @id @default(cuid())
   organizationId String
   name           String
   scores         Score[]
+  slots          TimetableSlot[]
 
   @@unique([organizationId, name])
 }
@@ -192,12 +211,25 @@ model Score {
   subjectId      String
   subject        Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   termId         String
-  term           Term    @relation(fields: [termId], references: [id])
+  term           Term    @relation(fields: [termId], references: [id], onDelete: Cascade)
   ca             Int     @default(0) // out of 40
   exam           Int     @default(0) // out of 60
 
   @@unique([studentId, subjectId, termId])
   @@index([organizationId, termId])
+}
+
+model ReportRemark {
+  id             String  @id @default(cuid())
+  organizationId String
+  studentId      String
+  student        Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  termId         String
+  term           Term    @relation(fields: [termId], references: [id], onDelete: Cascade)
+  teacher        String?
+  principal      String?
+
+  @@unique([studentId, termId])
 }
 
 model ClassFee {
@@ -206,7 +238,7 @@ model ClassFee {
   classId        String
   schoolClass    SchoolClass @relation(fields: [classId], references: [id], onDelete: Cascade)
   termId         String
-  term           Term        @relation(fields: [termId], references: [id])
+  term           Term        @relation(fields: [termId], references: [id], onDelete: Cascade)
   amount         Int // naira
 
   @@unique([classId, termId])
@@ -218,12 +250,40 @@ model Payment {
   studentId      String
   student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
   termId         String
-  term           Term     @relation(fields: [termId], references: [id])
+  term           Term     @relation(fields: [termId], references: [id], onDelete: Cascade)
   amount         Int // naira
   method         String   @default("cash")
+  receiptNo      String   @default("")
+  note           String?
+  recordedBy     String?
   paidAt         DateTime @default(now())
 
   @@index([organizationId, termId])
+}
+
+model Announcement {
+  id             String   @id @default(cuid())
+  organizationId String
+  title          String
+  body           String
+  audience       String   @default("ALL") // ALL | PARENTS | STUDENTS
+  author         String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+model TimetableSlot {
+  id             String      @id @default(cuid())
+  organizationId String
+  classId        String
+  schoolClass    SchoolClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  day            Int // 1 = Monday ... 5 = Friday
+  period         Int // 1 ... 8
+  subjectId      String
+  subject        Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, day, period])
 }
 
 // ---------- Student and parent portal ----------

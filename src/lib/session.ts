@@ -1,20 +1,30 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "./auth";
+import { can } from "./permissions";
 import { prisma } from "./prisma";
 
 const DEFAULT_SUBJECTS = ["English Language", "Mathematics", "Basic Science", "Social Studies"];
 
-/** Returns the signed-in user, their active school and the current term. Call at the top of every page/action. */
-export async function requireSchool() {
+/**
+ * Returns the signed-in user, their active school, their role and the current term.
+ * Pass an area (see permissions.ts) to block roles that may not use it.
+ */
+export async function requireSchool(area?: string) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
 
   const orgId = session.session.activeOrganizationId;
   if (!orgId) redirect("/onboarding");
 
-  const school = await prisma.organization.findUnique({ where: { id: orgId } });
-  if (!school) redirect("/onboarding");
+  const [school, member] = await Promise.all([
+    prisma.organization.findUnique({ where: { id: orgId } }),
+    prisma.member.findFirst({ where: { organizationId: orgId, userId: session.user.id } }),
+  ]);
+  if (!school || !member) redirect("/onboarding");
+
+  const role = member.role.split(",")[0].trim();
+  if (area && !can(role, area)) redirect("/dashboard?denied=1");
 
   let term = await prisma.term.findFirst({ where: { organizationId: orgId, isCurrent: true } });
   if (!term) {
@@ -28,5 +38,5 @@ export async function requireSchool() {
     });
   }
 
-  return { user: session.user, school, orgId, term };
+  return { user: session.user, school, orgId, term, role };
 }

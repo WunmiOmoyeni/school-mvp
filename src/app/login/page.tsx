@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
-import { btn, card, input } from "@/lib/ui";
+import { BRAND } from "@/lib/brand";
+import { btn, input, label } from "@/lib/ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -41,22 +42,43 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto mt-24 max-w-sm px-4">
-      <h1 className="mb-1 text-2xl font-semibold">{mode === "signin" ? "Sign in" : "Create your account"}</h1>
-      <p className="mb-6 text-sm text-stone-500">Manage students, attendance, results and fees in one place.</p>
-      <form onSubmit={onSubmit} className={`${card} space-y-3`}>
-        {mode === "signup" && <input name="name" placeholder="Your full name" required className={input} />}
-        <input name="email" type="email" placeholder="Email" required className={input} />
-        <input name="password" type="password" placeholder="Password (8+ characters)" minLength={8} required className={input} />
-        {error && <p className="text-sm text-red-700">{error}</p>}
-        <button disabled={busy} className={`${btn} w-full`}>
-          {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
-        </button>
-      </form>
-      <button className="mt-4 text-sm underline" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}>
-        {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
-      </button>
-      <p className="mt-6 text-sm text-stone-500">Student or parent? <a className="underline" href="/portal/login">Open the portal</a></p>
-    </main>
+    <div className="grid min-h-screen md:grid-cols-[1.1fr_1fr]">
+      <aside className="hidden flex-col justify-between bg-navy-900 p-12 text-white md:flex">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-lg bg-teal-500 text-lg font-bold text-navy-950">S</span>
+          <span className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>{BRAND}</span>
+        </div>
+        <div>
+          <h1 className="max-w-md text-4xl font-bold leading-tight">Run admissions, attendance, results and fees from one place.</h1>
+          <p className="mt-4 max-w-md text-navy-100">Students and parents get their own portal for results, attendance and fee balances.</p>
+        </div>
+        <p className="text-sm text-slate-400">Every school&apos;s data is kept separate and private.</p>
+      </aside>
+      <main className="grid place-items-center p-6">
+        <div className="w-full max-w-sm">
+          <h2 className="text-2xl font-bold">{mode === "signin" ? "Sign in" : "Create your account"}</h2>
+          <p className="mb-6 mt-1 text-sm text-slate-600">
+            {mode === "signin" ? "Staff sign in here." : "You'll set up your school next, or ask your administrator to add you."}
+          </p>
+          <form onSubmit={onSubmit} className="space-y-4">
+            {mode === "signup" && (
+              <div><label className={label}>Full name</label><input name="name" required className={input} /></div>
+            )}
+            <div><label className={label}>Email</label><input name="email" type="email" required className={input} /></div>
+            <div><label className={label}>Password</label><input name="password" type="password" minLength={8} required className={input} placeholder="At least 8 characters" /></div>
+            {error && <p className="text-sm text-red-700">{error}</p>}
+            <button disabled={busy} className={`${btn} w-full`}>
+              {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+            </button>
+          </form>
+          <button className="mt-4 text-sm text-teal-700 hover:underline" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}>
+            {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
+          </button>
+          <p className="mt-8 border-t border-slate-200 pt-4 text-sm text-slate-600">
+            Student or parent? <a className="font-medium text-teal-700 hover:underline" href="/portal/login">Open the portal</a>
+          </p>
+        </div>
+      </main>
+    </div>
   );
 }
